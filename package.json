@@ -1,0 +1,32 @@
+{
+  "name": "esg-data-visualization",
+  "version": "1.0.0",
+  "description": "ESG Data Visualization with Azure OpenAI - Transform natural language queries into interactive charts",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "keywords": [
+    "esg",
+    "data-visualization",
+    "azure-openai",
+    "highcharts",
+    "environmental",
+    "sustainability",
+    "ai",
+    "natural-language"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_ORG/esg-data-visualization.git"
+  },
+  "dependencies": {
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "openai": "^4.1.0",
+    "zod": "^3.25.76"
+  }
+}

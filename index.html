@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESG Data Visualization with Azure OpenAI</title>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/modules/sankey.js"></script>
+    <script src="https://code.highcharts.com/modules/heatmap.js"></script>
+    <script src="https://code.highcharts.com/modules/treemap.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .input-section { margin-bottom: 20px; }
+        #queryInput { width: 500px; padding: 10px; font-size: 16px; }
+        #generateBtn { padding: 10px 20px; font-size: 16px; background-color: #007acc; color: white; border: none; cursor: pointer; }
+        #generateBtn:hover { background-color: #005a9e; }
+        .examples { margin: 20px 0; padding: 15px; background-color: #f5f5f5; border-radius: 5px; }
+        .examples h3 { margin-top: 0; }
+        .examples ul { margin: 0; }
+        .examples li { margin: 5px 0; cursor: pointer; color: #007acc; }
+        .examples li:hover { text-decoration: underline; }
+        #error { color: red; margin: 10px 0; }
+        #loading { color: #666; margin: 10px 0; }
+        
+        /* Execution Summary Styles */
+        .execution-summary { margin: 20px 0; font-family: Arial, sans-serif; }
+        .summary-section { margin-bottom: 20px; background: #f8f9fa; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .summary-header { background: #007acc; color: white; padding: 12px 16px; margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; }
+        .summary-header .icon { margin-right: 8px; font-size: 18px; }
+        .summary-content { padding: 16px; }
+        .summary-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+        .overview-item { text-align: center; padding: 12px; background: white; border-radius: 6px; border: 1px solid #e0e0e0; }
+        .overview-value { font-size: 24px; font-weight: bold; color: #007acc; margin-bottom: 4px; }
+        .overview-label { font-size: 12px; color: #666; text-transform: uppercase; }
+        .insights-grid { display: grid; gap: 12px; }
+        .insight-item { display: flex; align-items: flex-start; padding: 12px; background: white; border-radius: 6px; border-left: 4px solid; }
+        .insight-item.info { border-left-color: #17a2b8; }
+        .insight-item.success { border-left-color: #28a745; }
+        .insight-item.warning { border-left-color: #ffc107; }
+        .insight-item.highlight { border-left-color: #6f42c1; }
+        .insight-item.trend { border-left-color: #007acc; }
+        .insight-item.performance { border-left-color: #28a745; }
+        .insight-item.recommendation { border-left-color: #fd7e14; }
+        .insight-icon { margin-right: 12px; font-size: 18px; margin-top: 2px; }
+        .insight-content h4 { margin: 0 0 4px 0; font-size: 14px; font-weight: 600; }
+        .insight-content p { margin: 0; font-size: 13px; line-height: 1.4; color: #555; }
+        .recommendations-list { list-style: none; padding: 0; margin: 0; }
+        .recommendations-list li { padding: 8px 12px; margin-bottom: 6px; background: white; border-radius: 4px; border-left: 3px solid #007acc; font-size: 13px; }
+        .recommendation-item { display: flex; align-items: flex-start; padding: 10px; margin-bottom: 8px; background: white; border-radius: 6px; border-left: 3px solid #007acc; transition: all 0.2s ease; cursor: pointer; }
+        .recommendation-item:hover { background: #f8f9fa; border-left-color: #0056a3; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transform: translateY(-1px); }
+        .recommendation-content { flex: 1; }
+        .recommendation-description { font-size: 13px; color: #333; margin-bottom: 4px; font-weight: 500; }
+        .recommendation-query { font-size: 12px; color: #007acc; font-style: italic; background: #f0f8ff; padding: 4px 8px; border-radius: 3px; margin-top: 4px; border: 1px solid #e0e8ff; }
+        .recommendation-query:hover { background: #e6f3ff; }
+        .recommendation-item::after { content: "▶"; color: #007acc; font-size: 12px; margin-left: 8px; opacity: 0.7; }
+        .details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+        .detail-group { background: white; padding: 12px; border-radius: 6px; border: 1px solid #e0e0e0; }
+        .detail-group h4 { margin: 0 0 8px 0; font-size: 14px; color: #333; }
+        .detail-list { font-size: 12px; color: #666; line-height: 1.4; }
+        .collapsible { cursor: pointer; user-select: none; }
+        .collapsible:hover { background: #0056a3; }
+        .collapsible-content { display: none; }
+        .collapsible-content.active { display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ESG Data Visualization with Azure OpenAI</h1>
+        <p>Ask questions about the ESG run data in natural language and get interactive charts!</p>
+        
+        <div class="input-section">
+            <input type="text" id="queryInput" placeholder="e.g., Show me a bar chart of CO2 emissions by run name">
+            <button id="generateBtn">Generate Chart</button>
+        </div>
+
+        <div class="examples">
+            <h3>Try these example queries:</h3>
+            <ul>
+                <li onclick="setQuery(this.textContent)">Show me total emissions by run over time</li>
+                <li onclick="setQuery(this.textContent)">Create a pie chart showing the distribution of processed statuses</li>
+                <li onclick="setQuery(this.textContent)">Display total emissions by company as a bar chart</li>
+                <li onclick="setQuery(this.textContent)">Show emissions by emission type (Scope 1, 2, 3)</li>
+                <li onclick="setQuery(this.textContent)">Compare runs count by certified status</li>
+                <li onclick="setQuery(this.textContent)">Show average emissions per metric by company</li>
+                <li onclick="setQuery(this.textContent)">Display emissions over time grouped by emission type</li>
+            </ul>
+        </div>
+
+        <div id="loading" style="display: none;">Generating chart...</div>
+        <div id="error"></div>
+        <div id="chartContainer" style="width: 100%; height: 500px; margin-top: 20px;"></div>
+        <div id="executionSummary" class="execution-summary" style="display: none;"></div>
+    </div>
+
+    <script>
+        function setQuery(text) {
+            document.getElementById('queryInput').value = text;
+        }
+
+        document.getElementById('generateBtn').addEventListener('click', generateChart);
+        document.getElementById('queryInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                generateChart();
+            }
+        });
+
+        async function generateChart() {
+            const query = document.getElementById('queryInput').value;
+            if (!query) {
+                document.getElementById('error').textContent = 'Please enter a query.';
+                return;
+            }
+
+            document.getElementById('error').textContent = '';
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('chartContainer').innerHTML = '';
+            document.getElementById('executionSummary').style.display = 'none';
+
+            try {
+                const response = await fetch('/generate-chart', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Failed to generate chart');
+                }
+
+                const chartData = await response.json();
+                console.log('Received chart data:', chartData);
+
+                // Render execution summary
+                renderExecutionSummary(chartData.executionSummary, chartData.title, chartData.rationale);
+
+                // Create Highchart using the new format
+                const chartOptions = chartData.chartOptions;
+                
+                // Handle special chart types that need data conversion
+                const chartType = chartOptions.chart?.type;
+                if (chartType === 'sankey') {
+                    // Convert series data to Sankey format
+                    const sankeyData = [];
+                    chartOptions.series.forEach(series => {
+                        series.data.forEach(([from, value]) => {
+                            sankeyData.push([series.name, from, value]);
+                        });
+                    });
+                    chartOptions.series = [{
+                        data: sankeyData,
+                        type: 'sankey',
+                        name: chartOptions.title?.text || 'Flow'
+                    }];
+                    // Remove unnecessary axes for Sankey
+                    delete chartOptions.xAxis;
+                    delete chartOptions.yAxis;
+                } else if (!['column', 'bar', 'line', 'area', 'pie', 'scatter'].includes(chartType)) {
+                    // Fallback for unsupported chart types
+                    console.warn(`Unsupported chart type: ${chartType}, falling back to column chart`);
+                    chartOptions.chart.type = 'column';
+                }
+                
+                // Apply responsive options
+                if (!chartOptions.responsive) {
+                    chartOptions.responsive = {
+                        rules: [{
+                            condition: {
+                                maxWidth: 500
+                            },
+                            chartOptions: {
+                                legend: {
+                                    layout: 'horizontal',
+                                    align: 'center',
+                                    verticalAlign: 'bottom'
+                                }
+                            }
+                        }]
+                    };
+                }
+
+                Highcharts.chart('chartContainer', chartOptions);
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('error').textContent = error.message;
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        function renderExecutionSummary(summary, title, rationale) {
+            if (!summary) return;
+            
+            const container = document.getElementById('executionSummary');
+            
+            // Get icon for insight type
+            const getInsightIcon = (type) => {
+                const icons = {
+                    info: '📊', success: '✅', warning: '⚠️', highlight: '🎯',
+                    trend: '📈', performance: '🏆', recommendation: '💡'
+                };
+                return icons[type] || '📋';
+            };
+            
+            container.innerHTML = `
+                <!-- Overview Section -->
+                <div class="summary-section">
+                    <h3 class="summary-header collapsible" onclick="toggleSection('overview')">
+                        <span class="icon">🎯</span>
+                        Query Analysis
+                    </h3>
+                    <div id="overview" class="summary-content collapsible-content active">
+                        ${title ? `<p><strong>Chart Title:</strong> ${title}</p>` : ''}
+                        ${rationale ? `<p><strong>Rationale:</strong> ${rationale}</p>` : ''}
+                        <div class="summary-overview">
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.overview.dataPoints}</div>
+                                <div class="overview-label">Data Points</div>
+                            </div>
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.statistics.companies}</div>
+                                <div class="overview-label">Companies</div>
+                            </div>
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.statistics.runs}</div>
+                                <div class="overview-label">ESG Runs</div>
+                            </div>
+                            ${summary.overview.timeRange ? `
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.overview.timeRange.start}</div>
+                                <div class="overview-label">Start Date</div>
+                            </div>
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.overview.timeRange.end}</div>
+                                <div class="overview-label">End Date</div>
+                            </div>
+                            ` : ''}
+                            ${summary.statistics.metrics ? `
+                            <div class="overview-item">
+                                <div class="overview-value">${summary.statistics.metrics.total.toLocaleString()}</div>
+                                <div class="overview-label">Total Value</div>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Key Insights Section -->
+                ${summary.insights && summary.insights.length > 0 ? `
+                <div class="summary-section">
+                    <h3 class="summary-header collapsible" onclick="toggleSection('insights')">
+                        <span class="icon">🔍</span>
+                        Key Insights
+                    </h3>
+                    <div id="insights" class="summary-content collapsible-content active">
+                        <div class="insights-grid">
+                            ${summary.insights.map(insight => `
+                                <div class="insight-item ${insight.type}">
+                                    <span class="insight-icon">${getInsightIcon(insight.type)}</span>
+                                    <div class="insight-content">
+                                        <h4>${insight.title}</h4>
+                                        <p>${insight.description}</p>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
+
+                <!-- Recommendations Section -->
+                ${summary.recommendations && summary.recommendations.length > 0 ? `
+                <div class="summary-section">
+                    <h3 class="summary-header collapsible" onclick="toggleSection('recommendations')">
+                        <span class="icon">💡</span>
+                        Recommended Queries
+                    </h3>
+                    <div id="recommendations" class="summary-content collapsible-content">
+                        <div class="recommendations-list">
+                            ${summary.recommendations.map(rec => {
+                                if (typeof rec === 'string') {
+                                    // Handle old format (simple strings)
+                                    return `<div class="recommendation-item" style="cursor: default;"><div class="recommendation-content"><div class="recommendation-description">${rec}</div></div></div>`;
+                                } else {
+                                    // Handle new format (objects with query)
+                                    return `<div class="recommendation-item" onclick="executeRecommendation('${rec.query?.replace(/'/g, "\\'")}')">
+                                        <div class="recommendation-content">
+                                            <div class="recommendation-description">${rec.description}</div>
+                                            <div class="recommendation-query">"${rec.query}"</div>
+                                        </div>
+                                    </div>`;
+                                }
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
+
+                <!-- Details Section -->
+                <div class="summary-section">
+                    <h3 class="summary-header collapsible" onclick="toggleSection('details')">
+                        <span class="icon">📋</span>
+                        Technical Details
+                    </h3>
+                    <div id="details" class="summary-content collapsible-content">
+                        <div class="details-grid">
+                            <div class="detail-group">
+                                <h4>Query Parameters</h4>
+                                <div class="detail-list">
+                                    <strong>Metrics:</strong> ${summary.details.metrics.join(', ') || 'count'}<br>
+                                    <strong>Grouping:</strong> ${summary.details.groupBy.join(', ') || 'none'}<br>
+                                    <strong>Chart Type:</strong> ${summary.overview.chartType}
+                                </div>
+                            </div>
+                            ${summary.details.companies.length > 0 ? `
+                            <div class="detail-group">
+                                <h4>Companies (Top ${Math.min(10, summary.details.companies.length)})</h4>
+                                <div class="detail-list">
+                                    ${summary.details.companies.join(', ')}
+                                </div>
+                            </div>
+                            ` : ''}
+                            ${summary.details.runs.length > 0 ? `
+                            <div class="detail-group">
+                                <h4>ESG Runs (Top ${Math.min(10, summary.details.runs.length)})</h4>
+                                <div class="detail-list">
+                                    ${summary.details.runs.join(', ')}
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            container.style.display = 'block';
+        }
+
+        function toggleSection(sectionId) {
+            const section = document.getElementById(sectionId);
+            section.classList.toggle('active');
+        }
+
+        function executeRecommendation(query) {
+            if (query && query.trim()) {
+                document.getElementById('queryInput').value = query;
+                generateChart();
+            }
+        }
+    </script>
+</body>
+</html>
